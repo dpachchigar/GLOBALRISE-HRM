@@ -18,7 +18,7 @@ const run = async () => {
     process.exit(1);
   }
   await mongoose.connect(process.env.MONGO_URI);
-  await Employee.init(); // make sure the single-system-admin index exists
+  await Employee.syncIndexes(); // ensures partial unique indexes (employeeId + system_admin) match schema
 
   const normalized = email.toLowerCase().trim();
   const existingSystemAdmin = await Employee.findOne({ role: "system_admin" });

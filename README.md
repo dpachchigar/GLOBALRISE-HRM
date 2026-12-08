@@ -90,7 +90,7 @@ cd server
 npm run test:api
 ```
 
-This runs `seed/smokeTest.js` and verifies authentication, role-based access control, employee CRUD, soft delete, all attendance rules (including concurrent check-ins), date/search filters, and dashboard statistics (**35 passed, 0 failed**).
+This runs `seed/smokeTest.js` and verifies authentication, role-based access control, employee CRUD, soft delete, Employee/Admin ID reuse after soft deletion, all attendance rules (including concurrent check-ins), date/search filters, and dashboard statistics (**89 passed, 0 failed**).
 
 ## 2. Application Pages
 
@@ -154,11 +154,17 @@ The application uses MongoDB with Mongoose for database management.
 
 **Database Indexes:**
 
-- Unique `employeeId` index.
+- Partial unique `employeeId` index (`partialFilterExpression: { isDeleted: false }`) — enforces uniqueness among active accounts while allowing deleted Employee/Admin IDs to be reused.
 - Unique `email` index.
 - Partial unique `role` index (only one `system_admin` can exist).
 - Unique compound `(employee, date)` index.
 - Attendance `date` index.
+
+**ID Reuse After Soft Deletion & Index Update:**
+
+- When an Employee or Admin is deleted, `isDeleted` is set to `true` and `isActive` is set to `false`. The old account and its attendance records (linked by MongoDB `_id`) remain preserved, and deleted accounts cannot log in.
+- Creating or updating an account checks `Employee.findOne({ employeeId, isDeleted: false })` and is backed by the partial unique index on `employeeId`, so active accounts cannot share an ID while previously deleted IDs can be reused.
+- `server.js` and `seed/seedAdmin.js` call `Employee.syncIndexes()` on startup to replace the old `employeeId_1` unique index with the partial unique index without deleting any data. If you ever need to update the index manually in `mongosh`, run `db.employees.dropIndex("employeeId_1")` and restart the server.
 
 ## 5. Timezone Management
 

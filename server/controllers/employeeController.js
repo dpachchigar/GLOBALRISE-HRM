@@ -71,6 +71,11 @@ const createEmployee = async (req, res, next) => {
     const error = validate(req.body, { isCreate: true });
     if (error) return res.status(400).json({ message: error });
     const { employeeId, name, email, password, department, designation, role, isActive } = req.body;
+    const normalizedId = String(employeeId).trim().toUpperCase();
+    const activeWithId = await Employee.findOne({ employeeId: normalizedId, isDeleted: false });
+    if (activeWithId) {
+      return res.status(409).json({ message: "Employee ID already exists for an active account" });
+    }
     const emp = await Employee.create({ employeeId, name, email, password, department, designation, role, isActive });
     const obj = emp.toObject();
     delete obj.password;
@@ -93,6 +98,18 @@ const updateEmployee = async (req, res, next) => {
     const roles = emp.role === ROLES.SYSTEM_ADMIN ? [ROLES.SYSTEM_ADMIN] : ASSIGNABLE_ROLES;
     const error = validate(req.body, { isCreate: false, roles });
     if (error) return res.status(400).json({ message: error });
+
+    if (req.body.employeeId !== undefined && req.body.employeeId !== "") {
+      const normalizedId = String(req.body.employeeId).trim().toUpperCase();
+      const activeWithId = await Employee.findOne({
+        employeeId: normalizedId,
+        isDeleted: false,
+        _id: { $ne: emp._id },
+      });
+      if (activeWithId) {
+        return res.status(409).json({ message: "Employee ID already exists for an active account" });
+      }
+    }
 
     writableFields(emp).forEach((f) => {
       if (req.body[f] !== undefined && req.body[f] !== "") emp[f] = req.body[f];

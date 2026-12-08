@@ -235,6 +235,67 @@ const run = async () => {
   r = await call("GET", `/attendance?search=SMK${stamp}`, adminToken);
   check("Deleted employee's attendance history is preserved", r.status === 200 && r.data.records.length === 1);
 
+  // --- ID reuse after soft delete (Employee & Admin) ---
+  r = await call("POST", "/auth/login", null, { email: adm("A").email, password: "Smoke@123" });
+  check("Deleted admin can no longer log in (401)", r.status === 401);
+
+  const reusedAdmin = {
+    ...adm("A"),
+    name: "Reused Admin A",
+    email: `adma_reused_${stamp}@test.com`,
+  };
+  r = await call("POST", "/employees", adminToken, reusedAdmin);
+  check("Deleted admin ID can be reused (201)", r.status === 201 && r.data.employee?._id !== adminAId, JSON.stringify(r.data));
+  const reusedAdminId = r.data.employee?._id;
+
+  r = await call("POST", "/employees", adminToken, { ...reusedAdmin, email: `adma_dup_${stamp}@test.com` });
+  check("Duplicate active admin ID is rejected (409)", r.status === 409);
+
+  r = await call("POST", "/auth/login", null, { email: reusedAdmin.email, password: reusedAdmin.password });
+  check("Reused admin can log in (200)", r.status === 200 && !!r.data.token);
+  const reusedAdminToken = r.data.token;
+
+  r = await call("POST", "/attendance/check-in", reusedAdminToken);
+  check("Reused admin checks in with separate attendance record (201)", r.status === 201 && r.data.attendance?.employee === reusedAdminId);
+
+  r = await call("GET", `/attendance?type=admin&search=ADMA${stamp}`, adminToken);
+  check(
+    "Old and new admin attendance records remain separate and preserved",
+    r.status === 200 &&
+      r.data.records.length === 2 &&
+      r.data.records.some((x) => x.employee?._id === adminAId) &&
+      r.data.records.some((x) => x.employee?._id === reusedAdminId)
+  );
+
+  const reusedEmp = {
+    ...newEmp,
+    name: "Reused Smoke Tester",
+    email: `smoke_reused_${stamp}@test.com`,
+  };
+  r = await call("POST", "/employees", adminToken, reusedEmp);
+  check("Deleted employee ID can be reused (201)", r.status === 201 && r.data.employee?._id !== empDbId, JSON.stringify(r.data));
+  const reusedEmpId = r.data.employee?._id;
+
+  r = await call("POST", "/auth/login", null, { email: reusedEmp.email, password: reusedEmp.password });
+  check("Reused employee can log in (200)", r.status === 200 && !!r.data.token);
+  const reusedEmpToken = r.data.token;
+
+  r = await call("POST", "/attendance/check-in", reusedEmpToken);
+  check("Reused employee checks in with separate attendance record (201)", r.status === 201 && r.data.attendance?.employee === reusedEmpId);
+
+  r = await call("GET", `/attendance?search=SMK${stamp}`, adminToken);
+  check(
+    "Old and new employee attendance records remain separate and preserved",
+    r.status === 200 &&
+      r.data.records.length === 2 &&
+      r.data.records.some((x) => x.employee?._id === empDbId) &&
+      r.data.records.some((x) => x.employee?._id === reusedEmpId)
+  );
+
+  // Clean up reused test accounts
+  await call("DELETE", `/employees/${reusedAdminId}`, adminToken);
+  await call("DELETE", `/employees/${reusedEmpId}`, adminToken);
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 };

@@ -28,6 +28,6 @@ const PORT = process.env.PORT || 5000;
 connectDB().then(async () => {
   // Make sure the unique (employee + date) index exists before accepting requests
   await Attendance.init();
-  await Employee.init(); // makes sure the "only one system_admin" index exists
+  await Employee.syncIndexes(); // ensures partial unique indexes (employeeId + system_admin) match schema
   app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
 });
