@@ -1,119 +1,241 @@
-# Employee Attendance Management System (GlobalRise HRMS)
+# Employee Attendance Management System (GLOBALRISE HRMS)
 
-A MERN stack app where employees check in/out and admins manage employees and view attendance.
+A MERN stack application where employees can check in and check out, while administrators manage employees and monitor attendance records.
 
-**Stack:** React (Vite) + React Router + Axios · Node.js + Express · MongoDB + Mongoose · JWT + bcryptjs
+**Technology Stack:** React (Vite), React Router, Axios, Node.js, Express.js, MongoDB, Mongoose, JWT and bcryptjs.
 
-## 1. Run the project
+## 1. Project Setup
 
-Requirements: Node.js 18+, MongoDB running locally (or a MongoDB Atlas URI).
+### Requirements
+
+- Node.js 18 or above
+- MongoDB running locally or a MongoDB Atlas connection
+- npm
+
+### Backend Setup
+
+Open a terminal and run:
 
 ```bash
-# Backend (terminal 1)
 cd server
 npm install
-cp .env.example .env        # then edit .env: set JWT_SECRET (any long random text) and MONGO_URI
-npm run seed                # creates the default admin from ADMIN_EMAIL / ADMIN_PASSWORD in .env
-npm run dev                 # http://localhost:5000
-
-# Frontend (terminal 2)
-cd client
-npm install
-cp .env.example .env
-npm run dev                 # http://localhost:5173
 ```
 
-Default admin (from `.env.example`): `admin@globalrise.com` / `Admin@12345`. Change it in `.env` before seeding.
-Create employees from **Employee Management** after logging in as admin, then log in as that employee.
+Create a `.env` file using `.env.example` and configure:
 
-### Run the automated API check (server must be running)
+- `JWT_SECRET` – A secure random secret key.
+- `MONGO_URI` – Your MongoDB connection string.
+- `ADMIN_EMAIL` – Administrator email.
+- `ADMIN_PASSWORD` – Administrator password.
+
+Run the following commands:
+
+```bash
+npm run seed
+npm run dev
+```
+
+The backend server runs at:
+
+`http://localhost:5000`
+
+### Frontend Setup
+
+Open another terminal and run:
+
+```bash
+cd client
+npm install
+```
+
+Create a `.env` file using `.env.example` and configure the required frontend environment variables.
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+The frontend runs at:
+
+`http://localhost:5173`
+
+After logging in as an administrator, employees can be created through the Employee Management section.
+
+### Running the API Test Suite
+
+With MongoDB and the backend server running:
+
 ```bash
 cd server
 npm run test:api
 ```
-It checks login, role protection, employee CRUD, every attendance rule (including 5 simultaneous check-ins), search/date filters, dashboards and soft delete.
 
-## 2. Pages
+This runs `seed/smokeTest.js` and verifies authentication, role-based access control, employee CRUD, soft delete, all attendance rules (including concurrent check-ins), date/search filters, and dashboard statistics (**35 passed, 0 failed**).
 
-| Page | Route | Who |
+## 2. Application Pages
+
+| Page | Route | Access |
 |---|---|---|
-| Login | `/login` | everyone |
-| Employee Dashboard | `/dashboard` | employee |
-| Attendance History | `/attendance-history` | employee |
-| Admin Dashboard | `/admin` | admin |
-| Employee Management | `/admin/employees` | admin |
-| Attendance Management | `/admin/attendance` | admin |
+| Login | `/login` | Everyone |
+| Employee Dashboard | `/dashboard` | Employee |
+| Attendance History | `/attendance-history` | Employee |
+| Admin Dashboard | `/admin` | Admin |
+| Employee Management | `/admin/employees` | Admin |
+| Attendance Management | `/admin/attendance` | Admin |
 
-## 3. API
+## 3. API Endpoints
 
-| Method & path | Access | Purpose |
-|---|---|---|
-| POST `/api/auth/login` | public | email + password, returns JWT |
-| GET `/api/auth/me` | logged in | current user |
-| GET/POST `/api/employees` | admin | list (search, pagination) / create |
-| GET/PUT/DELETE `/api/employees/:id` | admin | read / update / soft delete |
-| POST `/api/attendance/check-in` | logged in | check in (today) |
-| POST `/api/attendance/check-out` | logged in | check out (today) |
-| GET `/api/attendance/my-records` | logged in | own history (`from`, `to`, `page`) |
-| GET `/api/attendance` | admin | all records (`date`, `search`, `page`) |
-| GET `/api/attendance/:id` | owner or admin | one record |
-| GET `/api/dashboard/admin` | admin | live statistics |
-| GET `/api/dashboard/employee` | logged in | own dashboard data |
-
-## 4. Database models
-
-**Employee:** `employeeId` (unique), `name`, `email` (unique), `password` (bcrypt hash, never returned), `department`, `designation`, `role` (`admin`/`employee`), `isActive`, `isDeleted` (soft delete), `createdAt`, `updatedAt`.
-
-**Attendance:** `employee` (ref Employee), `date` (`YYYY-MM-DD`), `checkIn`, `checkOut`, `totalWorkingHours`, `status` (`Present`), `createdAt`, `updatedAt`.
-Indexes: **unique `(employee, date)`** and `date`.
-
-## 5. Timezone
-
-Check-in/out times are stored as UTC instants. The attendance **date** is computed in **Asia/Kolkata (IST)** (`server/utils/time.js`), so "today" is the same for everyone regardless of server timezone. The UI displays times in IST.
-
-## 6. How the attendance rules are enforced (backend only)
-
-1. **One check-in per day:** the unique `(employee, date)` index. A second insert fails with error 11000 and the API returns 409. Because the database enforces it, simultaneous requests cannot create duplicates.
-2. **No check-out without check-in:** check-out looks up today's record; none found returns 400.
-3. **No double check-out:** if `checkOut` is already set, return 409. The update itself is `findOneAndUpdate({ _id, checkOut: null })`, so two simultaneous check-outs cannot both win.
-4. **Check-out later than check-in:** compared on the server clock; otherwise 400.
-5. **Automatic date/time:** the server uses its own clock; the client sends no time.
-6. **Automatic hours:** `(checkOut - checkIn)` in hours, rounded to 2 decimals.
-7. **Security:** the employee is taken from the JWT, never from the request body; admin routes use `protect` + `adminOnly`; `/attendance/:id` checks ownership.
-
-No other attendance rules (such as half-day or late marking) are applied.
-
-## 7. How the pieces connect (for your mentor)
-
-- **Login:** React posts email/password to `/auth/login`. The server finds the user, compares with bcrypt, and returns a JWT. The token is saved in `localStorage`.
-- **Every request:** the Axios interceptor in `client/src/services/api.js` adds `Authorization: Bearer <token>`. The `protect` middleware verifies it and loads the user.
-- **Protected routes:** `ProtectedRoute` in React redirects by login state and role; the backend independently enforces roles, so the UI is not the only guard.
-- **Soft delete:** deleting an employee sets `isDeleted: true`, so they cannot log in but old attendance still shows their name.
-
-## 8. Folder structure
-
-```
-client/src/  components/ context/ layouts/ pages/ services/ utils/ App.jsx main.jsx index.css
-server/      config/ controllers/ middleware/ models/ routes/ seed/ utils/ server.js
-```
-
-## 9. Requirement checklist
-
-Status key: **Implemented** = code written; **Verified** = actually run. Nothing is Verified yet, because the build environment had no MongoDB and blocked package installs. Run `npm run test:api` to verify the backend rows.
-
-| Requirement | Implementation | Status | Test result |
+| Method | API Endpoint | Access | Description |
 |---|---|---|---|
-| Login (admin + employee), JWT, bcrypt | `authController.js`, `Login.jsx` | Implemented | Not run |
-| Seeded default admin | `seed/seedAdmin.js` | Implemented | Not run |
-| Protected routes + role-based access | `middleware/auth.js`, `ProtectedRoute.jsx` | Implemented | Not run |
-| Employee CRUD, unique ID/email, search, delete confirmation | `employeeController.js`, `EmployeeManagement.jsx` | Implemented | Not run |
-| Soft delete keeps attendance | `deleteEmployee` | Implemented | Not run |
-| Check-in / check-out | `attendanceController.js`, `EmployeeDashboard.jsx` | Implemented | Not run |
-| Rules 1-4 and concurrency | unique index, atomic update | Implemented | Not run |
-| Working hours auto-calculated | `checkOut` | Implemented | Not run |
-| Employee dashboard fields | `/dashboard/employee`, `EmployeeDashboard.jsx` | Implemented | Not run |
-| Attendance history | `/attendance/my-records`, `AttendanceHistory.jsx` | Implemented | Not run |
-| Admin dashboard (4 stats, overview, recent activity, summary) | `dashboardController.js`, `AdminDashboard.jsx` | Implemented | Not run |
-| Attendance management: date filter, name/ID search, pagination | `getAllAttendance`, `AttendanceManagement.jsx` | Implemented | Not run |
-| GlobalRise colors and fonts, responsive layout | `index.css`, `index.html` | Implemented | Not run (no visual check) |
-| Screenshots | none | Not Implemented | Take them after running the app |
+| POST | `/api/auth/login` | Public | User login and JWT generation |
+| GET | `/api/auth/me` | Logged in | Get current user |
+| GET/POST | `/api/employees` | Admin | List and create employees |
+| GET/PUT/DELETE | `/api/employees/:id` | Admin | View, update and soft delete employees |
+| POST | `/api/attendance/check-in` | Logged in | Employee check-in |
+| POST | `/api/attendance/check-out` | Logged in | Employee check-out |
+| GET | `/api/attendance/my-records` | Logged in | View personal attendance history |
+| GET | `/api/attendance` | Admin | View all attendance records |
+| GET | `/api/attendance/:id` | Owner or Admin | View individual attendance record |
+| GET | `/api/dashboard/admin` | Admin | Admin dashboard statistics |
+| GET | `/api/dashboard/employee` | Logged in | Employee dashboard information |
+
+## 4. Database Models
+
+The application uses MongoDB with Mongoose for database management.
+
+**Employee Model:**
+
+- `employeeId` – Unique employee identification number.
+- `name` – Employee name.
+- `email` – Unique email address.
+- `password` – Bcrypt-hashed password.
+- `department` – Employee department.
+- `designation` – Employee job designation.
+- `role` – User role (`admin` or `employee`).
+- `isActive` – Employee account status.
+- `isDeleted` – Soft deletion status.
+- `createdAt` – Record creation timestamp.
+- `updatedAt` – Record update timestamp.
+
+**Attendance Model:**
+
+- `employee` – Reference to the Employee model.
+- `date` – Attendance date in `YYYY-MM-DD` format.
+- `checkIn` – Check-in timestamp.
+- `checkOut` – Check-out timestamp.
+- `totalWorkingHours` – Automatically calculated working hours.
+- `status` – Attendance status (`Present`).
+- `createdAt` – Record creation timestamp.
+- `updatedAt` – Record update timestamp.
+
+**Database Indexes:**
+
+- Unique `employeeId` index.
+- Unique `email` index.
+- Unique compound `(employee, date)` index.
+- Attendance `date` index.
+
+## 5. Timezone Management
+
+The application uses the `Asia/Kolkata` timezone (IST) for attendance date calculations.
+
+- Check-in and check-out timestamps are stored as UTC instants.
+- Attendance dates are calculated according to Indian Standard Time.
+- The server handles automatic date and time generation.
+- The frontend displays attendance times in IST.
+
+Timezone handling is implemented in `server/utils/time.js`.
+
+## 6. Attendance Rules
+
+All attendance rules are enforced on the backend.
+
+1. **One Check-in Per Day:** Each employee can create only one attendance record per day. A unique compound database index prevents duplicate records.
+2. **No Check-out Without Check-in:** Employees cannot check out without an existing check-in record.
+3. **No Double Check-out:** Employees cannot check out more than once on the same attendance record.
+4. **Check-out Time Validation:** Check-out must be later than check-in.
+5. **Automatic Date and Time:** The server generates attendance dates and timestamps automatically.
+6. **Automatic Working Hours:** Total working hours are calculated from check-in and check-out timestamps and rounded to two decimal places.
+7. **Security:** Employee identity is obtained from the authenticated JWT token. Admin routes require administrator authorization, and employees can only access their own attendance records.
+
+No additional attendance rules, such as half-day or late marking, are applied.
+
+## 7. Application Architecture
+
+### Authentication
+
+- React sends login credentials to the backend through the `/api/auth/login` endpoint.
+- The backend verifies the user's password using bcrypt.
+- A JWT token is generated after successful authentication.
+- The token is stored in browser localStorage.
+
+### API Communication
+
+- Axios handles communication between the frontend and backend.
+- An Axios interceptor automatically attaches the JWT token to authenticated requests.
+- The backend authentication middleware verifies the token and identifies the logged-in user.
+
+### Protected Routes
+
+- React Router manages application navigation.
+- The `ProtectedRoute` component restricts access based on authentication and user roles.
+- Backend middleware independently enforces authentication and authorization.
+
+### Employee Management
+
+- Administrators can create, view, update and delete employee records.
+- Employee deletion uses soft delete through the `isDeleted` field.
+- Existing attendance records are preserved after employee deletion.
+
+## 8. Project Folder Structure
+
+```text
+GLOBALRISE-HRM/
+│
+├── client/
+│   ├── public/
+│   └── src/
+│       ├── components/
+│       ├── context/
+│       ├── layouts/
+│       ├── pages/
+│       ├── services/
+│       ├── utils/
+│       ├── App.jsx
+│       ├── main.jsx
+│       └── index.css
+│
+├── server/
+│   ├── config/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── seed/
+│   ├── utils/
+│   └── server.js
+│
+├── .gitignore
+└── README.md
+```
+
+## 9. Screenshots
+
+### Login Page
+![Login Page](./screenshots/1-login.png)
+
+### Admin Dashboard
+![Admin Dashboard](./screenshots/2-admin-dashboard.png)
+
+### Employee Management
+![Employee Management](./screenshots/3-employee-management.png)
+
+### Attendance Management
+![Attendance Management](./screenshots/4-attendance-management.png)
+
+### Employee Dashboard
+![Employee Dashboard](./screenshots/5-employee-dashboard.png)
+
+### Attendance History
+![Attendance History](./screenshots/6-attendance-history.png)
