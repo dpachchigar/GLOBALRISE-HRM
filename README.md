@@ -1,4 +1,4 @@
-# Employee Attendance Management System (GLOBALRISE HRMS)
+# Employee Attendance Management System (GLOBALRISE HRM)
 
 A MERN stack application where employees can check in and check out, while administrators manage employees and monitor attendance records.
 
