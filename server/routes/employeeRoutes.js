@@ -1,9 +1,10 @@
 const router = require("express").Router();
 const c = require("../controllers/employeeController");
-const { protect, adminOnly } = require("../middleware/auth");
+const { protect, managerOnly } = require("../middleware/auth");
 
-// Every employee-management route is admin only
-router.use(protect, adminOnly);
+// Every account-management route is for admin + system admin only.
+// (The System Admin account itself is protected inside the controller.)
+router.use(protect, managerOnly);
 
 router.route("/").get(c.getEmployees).post(c.createEmployee);
 router.route("/:id").get(c.getEmployee).put(c.updateEmployee).delete(c.deleteEmployee);

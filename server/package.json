@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node seed/seedAdmin.js",
-    "test:api": "node seed/smokeTest.js"
+    "test:api": "node seed/smokeTest.js",
+    "test:roles": "node --test tests/roles.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

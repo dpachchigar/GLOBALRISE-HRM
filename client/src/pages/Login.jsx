@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../services/api";
+import { homeFor } from "../utils/roles";
 
 const Login = () => {
   const { user, login } = useAuth();
@@ -13,7 +14,7 @@ const Login = () => {
   // Already logged in? Skip the login page.
   if (user)
     return (
-      <Navigate to={user.role === "admin" ? "/admin" : "/dashboard"} replace />
+      <Navigate to={homeFor(user.role)} replace />
     );
 
   const handleChange = (e) =>
@@ -32,7 +33,7 @@ const Login = () => {
 
     try {
       const loggedIn = await login(form.email, form.password);
-      navigate(loggedIn.role === "admin" ? "/admin" : "/dashboard");
+      navigate(homeFor(loggedIn.role));
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

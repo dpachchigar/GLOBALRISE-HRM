@@ -9,13 +9,18 @@ import AttendanceHistory from "./pages/AttendanceHistory";
 import AdminDashboard from "./pages/AdminDashboard";
 import EmployeeManagement from "./pages/EmployeeManagement";
 import AttendanceManagement from "./pages/AttendanceManagement";
+import SystemAdminDashboard from "./pages/SystemAdminDashboard";
+import AdminManagement from "./pages/AdminManagement";
+import AdminAttendance from "./pages/AdminAttendance";
+import MyAttendance from "./pages/MyAttendance";
+import { homeFor } from "./utils/roles";
 
 // "/" sends you to the right place depending on login state and role
 const Home = () => {
   const { user, loading } = useAuth();
   if (loading) return <Spinner full />;
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === "admin" ? "/admin" : "/dashboard"} replace />;
+  return <Navigate to={homeFor(user.role)} replace />;
 };
 
 const App = () => (
@@ -26,7 +31,7 @@ const App = () => (
     {/* Employee pages */}
     <Route
       element={
-        <ProtectedRoute role="employee">
+        <ProtectedRoute roles={["employee"]}>
           <DashboardLayout />
         </ProtectedRoute>
       }
@@ -35,17 +40,41 @@ const App = () => (
       <Route path="/attendance-history" element={<AttendanceHistory />} />
     </Route>
 
-    {/* Admin pages */}
+    {/* Admin only */}
     <Route
       element={
-        <ProtectedRoute role="admin">
+        <ProtectedRoute roles={["admin"]}>
           <DashboardLayout />
         </ProtectedRoute>
       }
     >
       <Route path="/admin" element={<AdminDashboard />} />
+    </Route>
+
+    {/* System Admin only */}
+    <Route
+      element={
+        <ProtectedRoute roles={["system_admin"]}>
+          <DashboardLayout />
+        </ProtectedRoute>
+      }
+    >
+      <Route path="/system-admin" element={<SystemAdminDashboard />} />
+      <Route path="/system-admin/admin-attendance" element={<AdminAttendance />} />
+    </Route>
+
+    {/* Shared by Admin and System Admin */}
+    <Route
+      element={
+        <ProtectedRoute roles={["admin", "system_admin"]}>
+          <DashboardLayout />
+        </ProtectedRoute>
+      }
+    >
       <Route path="/admin/employees" element={<EmployeeManagement />} />
+      <Route path="/admin/admins" element={<AdminManagement />} />
       <Route path="/admin/attendance" element={<AttendanceManagement />} />
+      <Route path="/my-attendance" element={<MyAttendance />} />
     </Route>
 
     <Route path="*" element={<Navigate to="/" replace />} />

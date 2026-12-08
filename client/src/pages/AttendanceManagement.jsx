@@ -7,7 +7,10 @@ import Pagination from "../components/Pagination";
 import StatusBadge from "../components/StatusBadge";
 import { formatDate, formatHours, formatTime } from "../utils/format";
 
-const AttendanceManagement = () => {
+// type="employee" (default): Employee Attendance | type="admin": Admin Attendance (System Admin only;
+// the server enforces this - the page is just the view)
+const AttendanceManagement = ({ type = "employee" }) => {
+  const isAdminView = type === "admin";
   const toast = useToast();
   const [records, setRecords] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
@@ -26,12 +29,12 @@ const AttendanceManagement = () => {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  // GET /api/attendance?date=&search=&page= -> { records, total, page, pages }
+  // GET /api/attendance?type=&date=&search=&page= -> { records, total, page, pages }
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
-        const params = { page, limit: 10 };
+        const params = { page, limit: 10, type };
         if (search) params.search = search;
         if (date) params.date = date;
         const res = await api.get("/attendance", { params });
@@ -44,19 +47,19 @@ const AttendanceManagement = () => {
       }
     };
     load();
-  }, [page, search, date]);
+  }, [page, search, date, type]);
 
   return (
     <>
       <div className="page-head">
-        <h1>Attendance Management</h1>
+        <h1>{isAdminView ? "Admin Attendance" : "Employee Attendance"}</h1>
       </div>
 
       <div className="card">
         <div className="filters">
           <div className="search-box">
             <FiSearch />
-            <input placeholder="Search by employee name or ID" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+            <input placeholder={isAdminView ? "Search by admin name or ID" : "Search by employee name or ID"} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
           </div>
           <label className="field inline">
             <span>Date</span>
@@ -75,12 +78,12 @@ const AttendanceManagement = () => {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Employee ID</th><th>Name</th><th>Date</th><th>Check-in</th><th>Check-out</th><th>Working Hours</th><th>Status</th></tr>
+                <tr><th>{isAdminView ? "Admin ID" : "Employee ID"}</th><th>Name</th><th>Date</th><th>Check-in</th><th>Check-out</th><th>Working Hours</th><th>Status</th></tr>
               </thead>
               <tbody>
                 {records.map((r) => (
                   <tr key={r._id}>
-                    <td data-label="Employee ID">{r.employee?.employeeId || "--"}</td>
+                    <td data-label={isAdminView ? "Admin ID" : "Employee ID"}>{r.employee?.employeeId || "--"}</td>
                     <td data-label="Name">{r.employee?.name || "Unknown"}</td>
                     <td data-label="Date">{formatDate(r.date)}</td>
                     <td data-label="Check-in">{formatTime(r.checkIn)}</td>

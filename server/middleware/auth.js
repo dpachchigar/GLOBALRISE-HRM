@@ -1,7 +1,10 @@
 const jwt = require("jsonwebtoken");
 const Employee = require("../models/Employee");
+const { ROLES, MANAGER_ROLES } = require("../utils/roles");
 
-// protect: requires a valid "Authorization: Bearer <token>" header
+// protect: requires a valid "Authorization: Bearer <token>" header.
+// The user (and therefore the ROLE) is always re-read from MongoDB, so a role
+// change, deactivation or deletion takes effect on the very next request.
 const protect = async (req, res, next) => {
   try {
     const header = req.headers.authorization || "";
@@ -20,12 +23,15 @@ const protect = async (req, res, next) => {
   }
 };
 
-// adminOnly: use after protect
-const adminOnly = (req, res, next) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ message: "Access denied: admin only" });
+// authorize(...roles): use after protect. Allows only the listed roles.
+const authorize = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.user.role)) {
+    return res.status(403).json({ message: "Access denied: insufficient permissions" });
   }
   next();
 };
 
-module.exports = { protect, adminOnly };
+const managerOnly = authorize(...MANAGER_ROLES); // system_admin + admin
+const systemAdminOnly = authorize(ROLES.SYSTEM_ADMIN);
+
+module.exports = { protect, authorize, managerOnly, systemAdminOnly };

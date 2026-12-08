@@ -11,15 +11,19 @@ const EMPTY_FORM = { employeeId: "", name: "", email: "", password: "", departme
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Defined OUTSIDE the page component so inputs keep focus while typing.
-const Field = ({ label, name, type = "text", placeholder, form, errors, onChange }) => (
+const Field = ({ label, name, type = "text", placeholder, form, errors, onChange, disabled }) => (
   <label className="field">
     <span>{label}</span>
-    <input type={type} name={name} value={form[name]} onChange={onChange} placeholder={placeholder} className={errors[name] ? "invalid" : ""} />
+    <input type={type} name={name} value={form[name]} onChange={onChange} placeholder={placeholder} disabled={disabled} className={errors[name] ? "invalid" : ""} />
     {errors[name] && <em className="field-error">{errors[name]}</em>}
   </label>
 );
 
-const EmployeeManagement = () => {
+// kind="employee" (default): Employee Management | kind="admin": Admin Management.
+// Both use the same API (/api/employees?role=...). The server decides who may do what;
+// the System Admin row is shown locked because the server refuses changes to it.
+const EmployeeManagement = ({ kind = "employee" }) => {
+  const isAdminPage = kind === "admin";
   const toast = useToast();
   const { user: me } = useAuth();
   const [employees, setEmployees] = useState([]);
@@ -50,7 +54,7 @@ const EmployeeManagement = () => {
     const load = async () => {
       setLoading(true);
       try {
-        const res = await api.get("/employees", { params: { page, limit: 10, search } });
+        const res = await api.get("/employees", { params: { page, limit: 10, search, role: kind } });
         setEmployees(res.data.employees);
         setMeta({ page: res.data.page, pages: res.data.pages, total: res.data.total });
       } catch (err) {
@@ -60,14 +64,17 @@ const EmployeeManagement = () => {
       }
     };
     load();
-  }, [page, search, reload]);
+  }, [page, search, reload, kind]);
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, role: kind });
     setErrors({});
     setShowForm(true);
   };
+
+  const isSystemAdminForm = form.role === "system_admin"; // editing the protected account (own profile only)
+  const lockOwn = !!editingId && editingId === me._id; // nobody can change their own role / status
 
   const openEdit = (emp) => {
     setEditingId(emp._id);
@@ -133,8 +140,8 @@ const EmployeeManagement = () => {
   return (
     <>
       <div className="page-head">
-        <h1>Employee Management</h1>
-        <button className="btn btn-primary" onClick={openAdd}><FiPlus /> Add Employee</button>
+        <h1>{isAdminPage ? "Admin Management" : "Employee Management"}</h1>
+        <button className="btn btn-primary" onClick={openAdd}><FiPlus /> {isAdminPage ? "Add Admin" : "Add Employee"}</button>
       </div>
 
       <div className="card">
@@ -153,12 +160,12 @@ const EmployeeManagement = () => {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Employee ID</th><th>Name</th><th>Email</th><th>Department</th><th>Designation</th><th>Role</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>{isAdminPage ? "Admin ID" : "Employee ID"}</th><th>Name</th><th>Email</th><th>Department</th><th>Designation</th><th>Role</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {employees.map((emp) => (
                   <tr key={emp._id}>
-                    <td data-label="Employee ID">{emp.employeeId}</td>
+                    <td data-label={isAdminPage ? "Admin ID" : "Employee ID"}>{emp.employeeId}</td>
                     <td data-label="Name">{emp.name}</td>
                     <td data-label="Email">{emp.email}</td>
                     <td data-label="Department">{emp.department}</td>
@@ -166,8 +173,14 @@ const EmployeeManagement = () => {
                     <td data-label="Role"><StatusBadge status={emp.role} /></td>
                     <td data-label="Status"><StatusBadge status={emp.isActive ? "Active" : "Inactive"} /></td>
                     <td data-label="Actions">
-                      <button className="icon-btn" title="Edit" onClick={() => openEdit(emp)}><FiEdit2 /></button>
-                      <button className="icon-btn danger" title="Delete" disabled={emp._id === me._id} onClick={() => setToDelete(emp)}><FiTrash2 /></button>
+                      {emp.role === "system_admin" && emp._id !== me._id ? (
+                        <small className="muted">Protected</small>
+                      ) : (
+                        <>
+                          <button className="icon-btn" title="Edit" onClick={() => openEdit(emp)}><FiEdit2 /></button>
+                          <button className="icon-btn danger" title={emp.role === "system_admin" ? "Protected account" : "Delete"} disabled={emp._id === me._id || emp.role === "system_admin"} onClick={() => setToDelete(emp)}><FiTrash2 /></button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -181,24 +194,25 @@ const EmployeeManagement = () => {
       {showForm && (
         <div className="modal-backdrop" onClick={() => !saving && setShowForm(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit} noValidate>
-            <h2>{editingId ? "Edit Employee" : "Add Employee"}</h2>
+            <h2>{editingId ? (isSystemAdminForm ? "Edit My Profile" : isAdminPage ? "Edit Admin" : "Edit Employee") : isAdminPage ? "Add Admin" : "Add Employee"}</h2>
             {errors.form && <div className="alert alert-error">{errors.form}</div>}
             <div className="form-grid">
-              <Field form={form} errors={errors} onChange={handleChange} label="Employee ID" name="employeeId" placeholder="EMP001" />
+              <Field form={form} errors={errors} onChange={handleChange} label={isAdminPage ? "Admin ID" : "Employee ID"} name="employeeId" placeholder={isAdminPage ? "ADM001" : "EMP001"} disabled={isSystemAdminForm} />
               <Field form={form} errors={errors} onChange={handleChange} label="Full Name" name="name" placeholder="Jane Doe" />
-              <Field form={form} errors={errors} onChange={handleChange} label="Email" name="email" type="email" placeholder="jane@company.com" />
+              <Field form={form} errors={errors} onChange={handleChange} label="Email" name="email" type="email" placeholder="jane@company.com" disabled={isSystemAdminForm} />
               <Field form={form} errors={errors} onChange={handleChange} label={editingId ? "New Password (optional)" : "Password"} name="password" type="password" placeholder="Min 6 characters" />
               <Field form={form} errors={errors} onChange={handleChange} label="Department" name="department" placeholder="Engineering" />
               <Field form={form} errors={errors} onChange={handleChange} label="Designation" name="designation" placeholder="Developer" />
               <label className="field">
                 <span>Role</span>
-                <select name="role" value={form.role} onChange={handleChange}>
+                <select name="role" value={form.role} onChange={handleChange} disabled={isSystemAdminForm || lockOwn}>
+                  {isSystemAdminForm && <option value="system_admin">System Admin</option>}
                   <option value="employee">Employee</option>
                   <option value="admin">Admin</option>
                 </select>
               </label>
               <label className="field checkbox">
-                <input type="checkbox" name="isActive" checked={form.isActive} onChange={handleChange} />
+                <input type="checkbox" name="isActive" checked={form.isActive} onChange={handleChange} disabled={isSystemAdminForm || lockOwn} />
                 <span>Active account</span>
               </label>
             </div>

@@ -1,6 +1,7 @@
 const Attendance = require("../models/Attendance");
 const Employee = require("../models/Employee");
 const { toDateString, isValidDateString, hoursBetween } = require("../utils/time");
+const { ROLES, canListAttendanceType, canViewAttendanceOf } = require("../utils/roles");
 
 // POST /api/attendance/check-in
 // Employee id comes from the JWT (req.user), NEVER from the request body,
@@ -83,7 +84,10 @@ const getMyRecords = async (req, res, next) => {
   }
 };
 
-// GET /api/attendance?date=&search=&page=&limit=   (admin only)
+// GET /api/attendance?type=employee|admin&date=&search=&page=&limit=   (admin / system admin)
+// type=employee (default): attendance of employees - system admin AND admin
+// type=admin             : attendance of admins    - SYSTEM ADMIN ONLY
+// The role check happens here on the server, so changing the URL cannot widen access.
 // search matches employee name OR employee ID
 const getAllAttendance = async (req, res, next) => {
   try {
@@ -91,21 +95,34 @@ const getAllAttendance = async (req, res, next) => {
     const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const filter = {};
 
+    const type = req.query.type === undefined ? "employee" : req.query.type;
+    if (type !== "employee" && type !== "admin") {
+      return res.status(400).json({ message: "type must be employee or admin" });
+    }
+    if (!canListAttendanceType(req.user.role, type)) {
+      return res.status(403).json({ message: "Access denied: you cannot view admin attendance" });
+    }
+
     if (req.query.date) {
       if (!isValidDateString(req.query.date)) {
         return res.status(400).json({ message: "Date must be in YYYY-MM-DD format" });
       }
       filter.date = req.query.date;
     }
+
+    // Only records that belong to users of the requested role (soft-deleted users included,
+    // because their history is kept). Optional name / ID search narrows it further.
+    const ownerFilter = { role: type === "admin" ? ROLES.ADMIN : ROLES.EMPLOYEE };
     if (req.query.search) {
       const rx = new RegExp(req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      const matches = await Employee.find({ $or: [{ name: rx }, { employeeId: rx }] }).select("_id");
-      filter.employee = { $in: matches.map((m) => m._id) };
+      ownerFilter.$or = [{ name: rx }, { employeeId: rx }];
     }
+    const owners = await Employee.find(ownerFilter).select("_id");
+    filter.employee = { $in: owners.map((m) => m._id) };
 
     const [records, total] = await Promise.all([
       Attendance.find(filter)
-        .populate("employee", "employeeId name department designation")
+        .populate("employee", "employeeId name department designation role")
         .sort({ date: -1, checkIn: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -117,17 +134,17 @@ const getAllAttendance = async (req, res, next) => {
   }
 };
 
-// GET /api/attendance/:id  -> admin: any record, employee: only their own
+// GET /api/attendance/:id
+//   employee -> own record only | admin -> own + employees' records | system admin -> everyone's
 const getAttendanceById = async (req, res, next) => {
   try {
     const record = await Attendance.findById(req.params.id).populate(
       "employee",
-      "employeeId name department designation"
+      "employeeId name department designation role"
     );
     if (!record) return res.status(404).json({ message: "Attendance record not found" });
-    const ownerId = record.employee._id.toString();
-    if (req.user.role !== "admin" && ownerId !== req.user._id.toString()) {
-      return res.status(403).json({ message: "You can only view your own attendance" });
+    if (!record.employee || !canViewAttendanceOf(req.user, record.employee)) {
+      return res.status(403).json({ message: "You are not allowed to view this attendance record" });
     }
     res.json({ attendance: record });
   } catch (err) {

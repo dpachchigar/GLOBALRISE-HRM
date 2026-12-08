@@ -8,33 +8,26 @@ import {
   FiLogOut,
   FiMenu,
   FiX,
+  FiShield,
 } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
+import { navFor, roleLabel, ROLES } from "../utils/roles";
+
+const ICONS = {
+  grid: <FiGrid />,
+  clock: <FiClock />,
+  users: <FiUsers />,
+  calendar: <FiCalendar />,
+  shield: <FiShield />,
+};
 
 const DashboardLayout = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
-  const links =
-    user.role === "admin"
-      ? [
-          { to: "/admin", label: "Dashboard", icon: <FiGrid />, end: true },
-          { to: "/admin/employees", label: "Employees", icon: <FiUsers /> },
-          {
-            to: "/admin/attendance",
-            label: "Attendance",
-            icon: <FiCalendar />,
-          },
-        ]
-      : [
-          { to: "/dashboard", label: "Dashboard", icon: <FiGrid /> },
-          {
-            to: "/attendance-history",
-            label: "Attendance History",
-            icon: <FiClock />,
-          },
-        ];
+  // Sidebar links come from the user's role (see utils/roles.js)
+  const links = navFor(user.role).map(([to, label, icon, end]) => ({ to, label, icon: ICONS[icon], end }));
 
   const handleLogout = () => {
     logout();
@@ -94,7 +87,7 @@ const DashboardLayout = () => {
             <div className="topbar-text">
               <strong>{user.name}</strong>
               <small>
-                {user.role === "admin" ? "Administrator" : user.designation}
+                {user.role === ROLES.EMPLOYEE ? user.designation : roleLabel(user.role)}
               </small>
             </div>
           </div>

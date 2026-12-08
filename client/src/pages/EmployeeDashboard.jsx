@@ -5,7 +5,8 @@ import Spinner from "../components/Spinner";
 import StatusBadge from "../components/StatusBadge";
 import { formatHours, formatLongDate, formatTime } from "../utils/format";
 
-const EmployeeDashboard = () => {
+// onChange (optional): called after a check-in/out, so a parent page can refresh its history
+const EmployeeDashboard = ({ onChange }) => {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +39,7 @@ const EmployeeDashboard = () => {
       toast.error(getErrorMessage(err));
     } finally {
       await loadDashboard();
+      if (onChange) onChange();
       setBusy(false);
     }
   };

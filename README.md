@@ -1,4 +1,4 @@
-# Employee Attendance Management System (GLOBALRISE HRMS)
+# Employee Attendance Management System (GLOBALRISE HRM)
 
 A MERN stack application where employees can check in and check out, while administrators manage employees and monitor attendance records.
 
@@ -21,12 +21,12 @@ cd server
 npm install
 ```
 
-Create a `.env` file using `.env.example` and configure:
+Create a `.env` file inside `server/` and configure:
 
 - `JWT_SECRET` – A secure random secret key.
 - `MONGO_URI` – Your MongoDB connection string.
-- `ADMIN_EMAIL` – Administrator email.
-- `ADMIN_PASSWORD` – Administrator password.
+- `ADMIN_EMAIL` – System Admin email.
+- `ADMIN_PASSWORD` – System Admin password.
 
 Run the following commands:
 
@@ -34,6 +34,8 @@ Run the following commands:
 npm run seed
 npm run dev
 ```
+
+`npm run seed` (and also every server start-up) creates the permanent **System Admin** from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. If an account with that email already exists as an `admin`, it is safely upgraded to `system_admin` (password untouched). It is safe to run again. It refuses to promote a plain employee, and refuses if a different System Admin already exists.
 
 The backend server runs at:
 
@@ -48,7 +50,7 @@ cd client
 npm install
 ```
 
-Create a `.env` file using `.env.example` and configure the required frontend environment variables.
+Optionally create a `.env` file inside `client/` with `VITE_API_URL` (defaults to `http://localhost:5000/api`).
 
 Start the frontend:
 
@@ -61,6 +63,23 @@ The frontend runs at:
 `http://localhost:5173`
 
 After logging in as an administrator, employees can be created through the Employee Management section.
+
+### Roles
+
+| Role | Can do |
+|---|---|
+| `system_admin` (one, permanent, protected) | Manage employees and admins; check in/out; view employee attendance, admin attendance and own attendance. Cannot be deleted, deactivated, demoted or edited by anyone else (the System Admin can edit only its own name, department, designation and password). |
+| `admin` (many) | Manage employees and admins (not the System Admin); check in/out; view employee attendance and own attendance. **Cannot** view other admins' attendance. |
+| `employee` | Check in/out; view own attendance only. |
+
+All of this is enforced in the backend (`server/utils/roles.js`, `middleware/auth.js`, controllers); the frontend only hides what the server would refuse. No public registration exists.
+
+### Running the Role Unit Tests (no database needed)
+
+```bash
+cd server
+npm run test:roles
+```
 
 ### Running the API Test Suite
 
@@ -80,9 +99,13 @@ This runs `seed/smokeTest.js` and verifies authentication, role-based access con
 | Login | `/login` | Everyone |
 | Employee Dashboard | `/dashboard` | Employee |
 | Attendance History | `/attendance-history` | Employee |
+| System Admin Dashboard | `/system-admin` | System Admin |
+| Admin Attendance | `/system-admin/admin-attendance` | System Admin |
 | Admin Dashboard | `/admin` | Admin |
-| Employee Management | `/admin/employees` | Admin |
-| Attendance Management | `/admin/attendance` | Admin |
+| Employee Management | `/admin/employees` | Admin, System Admin |
+| Admin Management | `/admin/admins` | Admin, System Admin |
+| Employee Attendance | `/admin/attendance` | Admin, System Admin |
+| My Attendance (check in/out + history) | `/my-attendance` | Admin, System Admin |
 
 ## 3. API Endpoints
 
@@ -90,14 +113,14 @@ This runs `seed/smokeTest.js` and verifies authentication, role-based access con
 |---|---|---|---|
 | POST | `/api/auth/login` | Public | User login and JWT generation |
 | GET | `/api/auth/me` | Logged in | Get current user |
-| GET/POST | `/api/employees` | Admin | List and create employees |
-| GET/PUT/DELETE | `/api/employees/:id` | Admin | View, update and soft delete employees |
-| POST | `/api/attendance/check-in` | Logged in | Employee check-in |
-| POST | `/api/attendance/check-out` | Logged in | Employee check-out |
+| GET/POST | `/api/employees` | Admin, System Admin | List (`?role=employee\|admin`) and create employees/admins |
+| GET/PUT/DELETE | `/api/employees/:id` | Admin, System Admin | View, update and soft delete (System Admin account is protected) |
+| POST | `/api/attendance/check-in` | Any role | Check-in |
+| POST | `/api/attendance/check-out` | Any role | Check-out |
 | GET | `/api/attendance/my-records` | Logged in | View personal attendance history |
-| GET | `/api/attendance` | Admin | View all attendance records |
-| GET | `/api/attendance/:id` | Owner or Admin | View individual attendance record |
-| GET | `/api/dashboard/admin` | Admin | Admin dashboard statistics |
+| GET | `/api/attendance?type=employee\|admin` | Admin, System Admin (`type=admin`: System Admin only) | View employee / admin attendance |
+| GET | `/api/attendance/:id` | Owner; Admin (employees' records); System Admin (all) | View individual attendance record |
+| GET | `/api/dashboard/admin` | Admin, System Admin | Dashboard statistics (System Admin also gets admin stats) |
 | GET | `/api/dashboard/employee` | Logged in | Employee dashboard information |
 
 ## 4. Database Models
@@ -112,7 +135,7 @@ The application uses MongoDB with Mongoose for database management.
 - `password` – Bcrypt-hashed password.
 - `department` – Employee department.
 - `designation` – Employee job designation.
-- `role` – User role (`admin` or `employee`).
+- `role` – User role (`system_admin`, `admin` or `employee`).
 - `isActive` – Employee account status.
 - `isDeleted` – Soft deletion status.
 - `createdAt` – Record creation timestamp.
@@ -133,6 +156,7 @@ The application uses MongoDB with Mongoose for database management.
 
 - Unique `employeeId` index.
 - Unique `email` index.
+- Partial unique `role` index (only one `system_admin` can exist).
 - Unique compound `(employee, date)` index.
 - Attendance `date` index.
 

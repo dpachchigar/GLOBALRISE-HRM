@@ -1272,3 +1272,10 @@ tbody tr:hover {
     padding: 16px;
   }
 }
+
+/* Locked fields (e.g. the protected System Admin profile) */
+input:disabled,
+select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

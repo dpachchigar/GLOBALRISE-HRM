@@ -9,13 +9,16 @@ const employeeSchema = new mongoose.Schema(
     password: { type: String, required: true, minlength: 6, select: false },
     department: { type: String, required: true, trim: true },
     designation: { type: String, required: true, trim: true },
-    role: { type: String, enum: ["admin", "employee"], default: "employee" },
+    role: { type: String, enum: ["system_admin", "admin", "employee"], default: "employee" },
     isActive: { type: Boolean, default: true },
     // Soft delete: the record stays so old attendance still has an owner
     isDeleted: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
+
+// Only ONE system_admin may ever exist (enforced by MongoDB itself, not just by code)
+employeeSchema.index({ role: 1 }, { unique: true, partialFilterExpression: { role: "system_admin" } });
 
 // Hash the password automatically whenever it is new or changed
 employeeSchema.pre("save", async function (next) {
